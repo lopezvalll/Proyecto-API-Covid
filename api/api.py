@@ -1,43 +1,44 @@
 """
 Módulo: api
 Descripción:
-Este módulo se encarga de realizar la conexión con la API del portal
-Datos Abiertos Colombia y consultar los casos positivos de COVID-19
-según el departamento indicado por el usuario.
+Este módulo gestiona la conexión con la API de Datos Abiertos Colombia
+y consulta los casos positivos de COVID-19 según el departamento indicado.
 """
 
 import pandas as pd
 from sodapy import Socrata
 
 
-def crear_cliente_api():
-    """Crea y retorna el cliente de conexión con la API pública."""
+def crear_cliente_api() -> Socrata:
+    """
+    Crea y retorna un cliente de conexión con la API pública.
+    """
     return Socrata("www.datos.gov.co", None)
 
 
-def consultar_dataset(cliente, limite_registros: int):
-    """Consulta el dataset oficial de COVID-19."""
-    return cliente.get("gt2j-8ykr", limit=limite_registros)
+def consultar_datos_api(cliente: Socrata, departamento: str, limite: int) -> list:
+    """
+    Realiza la consulta a la API filtrando directamente por departamento.
+    """
+    return cliente.get(
+        "gt2j-8ykr",
+        where=f"departamento_nom = '{departamento.upper()}'",
+        limit=limite
+    )
 
 
-def convertir_a_dataframe(resultados):
-    """Convierte los resultados JSON en un DataFrame."""
-    return pd.DataFrame.from_records(resultados)
+def convertir_a_dataframe(datos: list) -> pd.DataFrame:
+    """
+    Convierte la respuesta JSON de la API en un DataFrame.
+    """
+    return pd.DataFrame.from_records(datos)
 
 
-def filtrar_por_departamento(dataframe: pd.DataFrame, nombre_departamento: str):
-    """Filtra los registros por departamento."""
-    if "departamento_nom" not in dataframe.columns:
-        raise ValueError("La columna 'departamento_nom' no existe en el dataset.")
-
-    return dataframe[
-        dataframe["departamento_nom"].str.upper() == nombre_departamento.upper()
-    ]
-
-
-def seleccionar_columnas(dataframe: pd.DataFrame):
-    """Selecciona y renombra las columnas necesarias."""
-
+def seleccionar_y_renombrar_columnas(df: pd.DataFrame) -> pd.DataFrame:
+    """
+    Selecciona únicamente las columnas necesarias y las renombra
+    para una mejor presentación.
+    """
     columnas_requeridas = {
         "ciudad_municipio_nom": "Ciudad",
         "departamento_nom": "Departamento",
@@ -49,31 +50,31 @@ def seleccionar_columnas(dataframe: pd.DataFrame):
     columnas_disponibles = {
         clave: valor
         for clave, valor in columnas_requeridas.items()
-        if clave in dataframe.columns
+        if clave in df.columns
     }
 
-    dataframe_final = dataframe[list(columnas_disponibles.keys())]
-    dataframe_final = dataframe_final.rename(columns=columnas_disponibles)
+    df_filtrado = df[list(columnas_disponibles.keys())]
+    df_filtrado.rename(columns=columnas_disponibles, inplace=True)
 
-    return dataframe_final
+    return df_filtrado
 
 
 def obtener_casos_por_departamento(nombre_departamento: str, limite_registros: int) -> pd.DataFrame:
     """
-    Función principal que coordina el proceso completo.
+    Función principal del módulo.
+    Coordina todo el proceso de consulta y transformación de datos.
     """
-
     try:
         cliente = crear_cliente_api()
-        resultados = consultar_dataset(cliente, limite_registros)
-        dataframe = convertir_a_dataframe(resultados)
+        datos = consultar_datos_api(cliente, nombre_departamento, limite_registros)
 
-        dataframe_filtrado = filtrar_por_departamento(dataframe, nombre_departamento)
-
-        if dataframe_filtrado.empty:
+        if not datos:
             return pd.DataFrame()
 
-        return seleccionar_columnas(dataframe_filtrado)
+        df = convertir_a_dataframe(datos)
+        df_final = seleccionar_y_renombrar_columnas(df)
+
+        return df_final
 
     except Exception as error:
         print(f"Error al consultar la API: {error}")
